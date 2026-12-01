@@ -115,6 +115,7 @@ function buildIntervals(levelExtents: Array<[number, number]>): Interval[] {
   const islandPc = sym.pc('DATA_5F9800');
   const logoPc = sym.pc('DATA_title_screen_logo_tilemap');
   const yoshiPc = sym.pc('DATA_yoshi_level_colors');
+  const mapYoshiPc = sym.pc('DATA_map_yoshi_level_colors');
   out.push(
     { start: 0x7fb0, end: 0x8000, key: 'rom-header', priority: 2 },
     { start: idxPc, end: ptrsPc, key: 'world-map', priority: 2 },
@@ -140,6 +141,8 @@ function buildIntervals(levelExtents: Array<[number, number]>): Interval[] {
     { start: 0x1fd64c, end: 0x1fd94c, key: 'gradient', priority: 2 },
     // Per-level Yoshi-color LUT (DATA_yoshi_level_colors, 72 bytes) — imported.
     { start: yoshiPc, end: yoshiPc + 72, key: 'yoshi-colors', priority: 2 },
+    // World-map Yoshi-color LUT (DATA_map_yoshi_level_colors, 68 bytes) — imported.
+    { start: mapYoshiPc, end: mapYoshiPc + 68, key: 'yoshi-colors', priority: 2 },
     // Raw-CHR graphics banks $52–$56 (animation tiles, world-map icons, sprite /
     // dynamic-body gfx, world-map char base) — imported via the raw-CHR path.
     // $52–$57:3BFF incl. DATA_570000.bin — GSU bitmap data, not the GSU program

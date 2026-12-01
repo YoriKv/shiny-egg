@@ -513,6 +513,157 @@ function buildAnimGroup(rom: Uint8Array, symbols: SymbolMap, baseWord: BaseWord)
 }
 
 /** Build the master-blob catalog (the pointer-table axis). */
+/** Entries in `DATA_map_active_yoshi_color_ptr` (the world-map Yoshi palettes). */
+const MAP_YOSHI_PALETTE_COUNT = 10;
+/** Colors per world-map Yoshi palette (CODE_17C6EC copies 3 words → OBJ $CD–$CF / $DD–$DF). */
+const MAP_YOSHI_PALETTE_COLORS = 3;
+
+/** The world-map Yoshi palettes: `DATA_map_active_yoshi_color_ptr` holds 10
+ *  16-bit pointers into bank $5F (the master blob's HiROM view — the code loads
+ *  the bank byte from `DATA_5FDF88>>16`), each a 3-color run. Selected per
+ *  translevel slot by `DATA_map_yoshi_level_colors`. */
+function buildMapYoshiGroup(rom: Uint8Array, symbols: SymbolMap, baseWord: BaseWord): PaletteCatalogGroup | null {
+  const tablePC = symbols.tryPc('DATA_map_active_yoshi_color_ptr');
+  const firstPC = symbols.tryPc('DATA_5FDF88');
+  const blobPC = symbols.tryPc('DATA_master_palette_rom_blob');
+  if (tablePC === undefined || firstPC === undefined || blobPC === undefined) return null;
+  const bankPC = firstPC & ~0xffff;
+  const entries: PaletteCatalogEntry[] = [];
+  for (let n = 0; n < MAP_YOSHI_PALETTE_COUNT; n++) {
+    const start = (bankPC | u16le(rom, tablePC + n * 2)) - blobPC;
+    if (start < 0 || start > 0xffff) return null;
+    const swatches: PaletteCatalogSwatch[] = [];
+    for (let c = 0; c < MAP_YOSHI_PALETTE_COLORS; c++) {
+      const offset = start + c * 2;
+      swatches.push({ offset, base: baseWord(offset) });
+    }
+    entries.push({ label: `#${hex2(n)}`, sublabel: 'world-map Yoshi · OBJ colors $CD–$CF / $DD–$DF', cols: MAP_YOSHI_PALETTE_COLORS, swatches });
+  }
+  return {
+    id: 'map-yoshi',
+    label: 'World-map Yoshi palettes',
+    note: "The overworld Yoshi's 3-color body palette, picked per level by DATA_map_yoshi_level_colors.",
+    entries
+  };
+}
+
+/** A boss palette written by sprite code (not a header-selected table):
+ *  `count` consecutive BGR-15 words from `symbol`. */
+interface BossPaletteSpec {
+  label: string;
+  /** What loads it and where (CGRAM indices), shown under the label. */
+  sublabel: string;
+  symbol: string;
+  count: number;
+  /** Suppress the "shared with" note: the overlap is real but no shipped level
+   *  draws the shared colors, so it isn't worth warning about. */
+  noSharedNote?: boolean;
+}
+
+/** Boss palettes the fight code copies straight from the master blob into the
+ *  CGRAM mirror. Every source below was traced in the asm:
+ *   • Hookbill fight — `CODE_019291` (Bank01) copies one contiguous 48-word block
+ *     at `DATA_5FDA80`: CGRAM 1–15 ← $5F:DA80, 224–239 ← $5F:DA9E, 240–255 ←
+ *     $5F:DABE. It runs once when Kamek grows him (state $5C
+ *     `hookbill_begin_init2`, the switch to Mode 7) and again after every hit
+ *     flash (`CODE_01924D`, combat phase `$1080 == 1`). Emulator-confirmed with
+ *     marker colors: CGRAM 1–15 is his shell (the Mode-7 layer), OBJ 6 his head
+ *     and limbs, and OBJ 7 the room's background trees (it is also the fog-fade
+ *     target, so the trees take it as the fog lifts). Colors 224/240 are OBJ
+ *     color 0 (transparent) — skipped.
+ *   • Boss-intro message box — `CODE_0181FB` copies `DATA_5FC13A` (7 words) to
+ *     CGRAM 9–15 with gfx file $F8. Called by Hookbill's init (state $0C) and by
+ *     Baby Bowser's small phase where the cutscene Kamek ($048) spawns; in the
+ *     emulator these colors fill Kamek's message-box window.
+ *   • Giant Baby Bowser — face `DATA_5FEA00` → CGRAM 97–111, shell `DATA_5FEA1E`
+ *     → 113–127, fur `DATA_5FEA3C` → 225–239: the fade targets of the transform
+ *     (Bank0D `CODE_0DEC97`/`CODE_0DEDBA`) and written directly on a retry
+ *     (`CODE_0DEB05`). `DATA_5FF5B0` is the fur's first fade target, before
+ *     `DATA_5FEA3C` replaces it mid-transform. CGRAM 97–127 are BG rows 6–7, which
+ *     are the Bowser room's back wall until the giant phase, so the face/shell
+ *     colors tint that wall from the transform on (and from load on a retry). */
+const BOSS_PALETTES: BossPaletteSpec[] = [
+  { label: 'Hookbill (giant) · shell', sublabel: 'CGRAM 1–15 · Mode-7 layer', symbol: 'DATA_5FDA80', count: 15 },
+  { label: 'Hookbill (giant) · head + limbs', sublabel: 'CGRAM 225–239 · OBJ 6', symbol: 'DATA_5FDAA0', count: 15 },
+  { label: 'Hookbill room · background trees', sublabel: 'CGRAM 241–255 · OBJ 7 · fades in as the fog lifts', symbol: 'DATA_5FDAC0', count: 15 },
+  // Overlaps BG3 palette #0x0A (same blob words), but the four rooms using that
+  // palette never draw its colors 9–15: rendering them with those colors patched
+  // to magenta changes no pixel on any layer.
+  { label: 'Boss intro message box', sublabel: 'CGRAM 9–15 · Hookbill + Baby Bowser fights', symbol: 'DATA_5FC13A', count: 7, noSharedNote: true },
+  { label: 'Baby Bowser (giant) · face', sublabel: 'CGRAM 97–111 · also tints the room\'s back wall', symbol: 'DATA_5FEA00', count: 15 },
+  { label: 'Baby Bowser (giant) · shell', sublabel: 'CGRAM 113–127 · also tints the room\'s back wall', symbol: 'DATA_5FEA1E', count: 15 },
+  { label: 'Baby Bowser (giant) · fur', sublabel: 'CGRAM 225–239 · also small Bowser on a retry', symbol: 'DATA_5FEA3C', count: 15 },
+  { label: 'Baby Bowser (growing) · fur', sublabel: 'CGRAM 225–239 · midway through the transform fade', symbol: 'DATA_5FF5B0', count: 15 }
+];
+
+/** Small Baby Bowser has no palette of his own: he draws with OBJ palette 6
+ *  (CGRAM 225–239 — his hit flash swaps exactly that row, Bank0D `CODE_0DCB2A`),
+ *  which is the room's header sprite palette. The vanilla Bowser room (record
+ *  $DD, the only level using it) selects sprite palette #04. */
+const SMALL_BOWSER_SPRITE_PALETTE = 4;
+
+/** The boss palettes. Each entry notes any other catalog entry it shares blob
+ *  colors with (an edit there changes both). `prior` = the groups built so far. */
+function buildBossGroup(
+  rom: Uint8Array,
+  symbols: SymbolMap,
+  cells: (ProgramCell | null)[],
+  baseWord: BaseWord,
+  prior: PaletteCatalogGroup[]
+): PaletteCatalogGroup | null {
+  const blobPC = symbols.tryPc('DATA_master_palette_rom_blob');
+  if (blobPC === undefined) return null;
+
+  const owners = new Map<number, string[]>();
+  for (const g of prior) {
+    for (const e of g.entries) {
+      const name = `${g.label} ${e.label}`;
+      for (const s of e.swatches) {
+        if (s.offset < 0) continue;
+        const l = owners.get(s.offset) ?? [];
+        if (!l.includes(name)) l.push(name);
+        owners.set(s.offset, l);
+      }
+    }
+  }
+  const withShared = (entry: PaletteCatalogEntry): PaletteCatalogEntry => {
+    const shared = new Set<string>();
+    for (const s of entry.swatches) for (const n of owners.get(s.offset) ?? []) shared.add(n);
+    if (shared.size === 0) return entry;
+    return { ...entry, sublabel: `${entry.sublabel ?? ''} · shared with ${[...shared].join(', ')}` };
+  };
+
+  const entries: PaletteCatalogEntry[] = [];
+  const spritePtrs = symbols.tryPc('DATA_sprite_palette_ptrs');
+  if (spritePtrs !== undefined) {
+    const row14 = cellsForSlot(cells, 4).filter((c) => c.idx >>> 4 === 0x0e);
+    if (row14.length > 0) {
+      const pointer = u16le(rom, spritePtrs + SMALL_BOWSER_SPRITE_PALETTE * 2);
+      entries.push(withShared(entryForPointer('Baby Bowser (small)', 'CGRAM 225–239 · OBJ 6', pointer, row14, baseWord)));
+    }
+  }
+  for (const p of BOSS_PALETTES) {
+    const pc = symbols.tryPc(p.symbol);
+    if (pc === undefined) continue;
+    const start = pc - blobPC;
+    if (start < 0 || start > 0xffff) continue;
+    const swatches: PaletteCatalogSwatch[] = [];
+    for (let i = 0; i < p.count; i++) {
+      const offset = start + i * 2;
+      swatches.push({ offset, base: baseWord(offset) });
+    }
+    const entry: PaletteCatalogEntry = { label: p.label, sublabel: p.sublabel, cols: p.count, swatches };
+    entries.push(p.noSharedNote ? entry : withShared(entry));
+  }
+  if (entries.length === 0) return null;
+  return {
+    id: 'boss',
+    label: 'Boss palettes',
+    note: 'Colors the Hookbill and Baby Bowser fights load from their own code rather than the level header.',
+    entries
+  };
+}
+
 function buildCatalogGroups(
   rom: Uint8Array,
   symbols: SymbolMap,
@@ -559,6 +710,9 @@ function buildCatalogGroups(
     groups.push({ id: t.id, label: t.label, note: t.note, entries });
   }
 
+  const mapYoshi = buildMapYoshiGroup(rom, symbols, baseWord);
+  if (mapYoshi) groups.push(mapYoshi);
+
   // Fixed / universal literal rows.
   const fixed = buildFixedGroup(cells, baseWord);
   if (fixed) groups.push(fixed);
@@ -568,6 +722,10 @@ function buildCatalogGroups(
   if (mode0a) groups.push(mode0a);
   const anim = buildAnimGroup(rom, symbols, baseWord);
   if (anim) groups.push(anim);
+
+  // Last, so its shared-color notes see every other catalog group.
+  const boss = buildBossGroup(rom, symbols, cells, baseWord, groups);
+  if (boss) groups.push(boss);
 
   return groups;
 }

@@ -14,7 +14,11 @@ import {
   serializeYoshiColors,
   YOSHI_COLORS_FILE,
   YOSHI_COLORS_LABEL,
-  YOSHI_COLOR_SLOTS
+  YOSHI_COLOR_SLOTS,
+  parseMapYoshiColors,
+  serializeMapYoshiColors,
+  MAP_YOSHI_COLORS_FILE,
+  MAP_YOSHI_COLOR_SLOTS
 } from './yoshi-colors.ts';
 
 let failures = 0;
@@ -64,5 +68,41 @@ bad.colors[0x07] = 9;
 const badRes = serializeYoshiColors(baseText, bad);
 assert(!badRes.ok, 'out-of-range color id (9) is rejected');
 
+
+// ── World-map table (DATA_map_yoshi_level_colors, Bank17.asm) ────────────────
+{
+  const mapText = readFileSync(path.join(FRAMEWORK_ROOT, MAP_YOSHI_COLORS_FILE), 'utf8');
+  const mapColors = parseMapYoshiColors(mapText);
+  assert(mapColors.length === MAP_YOSHI_COLOR_SLOTS, `map table parses to ${MAP_YOSHI_COLOR_SLOTS} slots`);
+  assert(mapColors.every((c) => c >= 0 && c <= 9), 'every base map color id is 0..9');
+  try {
+    const { rom, symbols } = loadDevCart(FRAMEWORK_ROOT);
+    const pc = symbols.pc('DATA_17C694');
+    let exact = true;
+    for (let i = 0; i < MAP_YOSHI_COLOR_SLOTS; i++) if (mapColors[i] !== rom[pc + i]) { exact = false; break; }
+    assert(exact, 'asm parse reproduces the cart DATA_17C694 bytes exactly');
+  } catch {
+    console.log('  (cart unavailable — skipped the map cart-vs-asm check)');
+  }
+  const same = serializeMapYoshiColors(mapText, mapColors);
+  assert(same.ok && same.text === mapText, 'map: no-change save round-trips byte-for-byte');
+  const edited = mapColors.slice();
+  edited[0x00] = edited[0x00] === 8 ? 9 : 8;
+  const r = serializeMapYoshiColors(mapText, edited);
+  assert(r.ok, 'map: single-slot edit serializes ok');
+  if (r.ok) {
+    const back = parseMapYoshiColors(r.text);
+    assert(back[0x00] === edited[0x00] && back.every((c, i) => i === 0 || c === mapColors[i]), 'map: only the edited slot changes');
+  }
+  const bad = mapColors.slice();
+  bad[1] = 10;
+  assert(!serializeMapYoshiColors(mapText, bad).ok, 'map: an out-of-range id (10) is rejected');
+  // An overlay predating the region still parses (label fallback) but can't save an edit.
+  const legacy = mapText
+    .replace(/^;@editable:map-yoshi-level-colors (begin|end)\r?\n/gm, '')
+    .replace(/^DATA_map_yoshi_level_colors:\r?\n/m, '');
+  assert(parseMapYoshiColors(legacy).every((c, i) => c === mapColors[i]), 'map: marker-less legacy overlay still parses');
+  assert(!serializeMapYoshiColors(legacy, edited).ok, 'map: marker-less legacy overlay refuses an edit');
+}
 console.log(failures === 0 ? '\nAll yoshi-colors tests passed.' : `\n${failures} failure(s).`);
 process.exit(failures === 0 ? 0 : 1);

@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.7.12 - 2026-12-01
+
+- World Map panel can set each level's world map Yoshi color
+- Palettes panel has a new Boss palettes group for the Hookbill and Baby Bowser fights
+
 ## v0.7.11 - 2026-11-14
 
 - Merged in: https://github.com/YoriKv/shiny-egg/pull/6

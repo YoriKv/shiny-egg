@@ -10,7 +10,9 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { FRAMEWORK_ROOT } from './engine/dev-cart.ts';
-import { rebuildBank57Overlay, rebuildBank0FOverlay } from './overlay-data-editors.ts';
+import { rebuildBank57Overlay, rebuildBank0FOverlay, rebuildBank17Overlay } from './overlay-data-editors.ts';
+import { applyWorldMapPathsEdits, readWorldMapPathsEdits } from './world-map-paths.ts';
+import { parseMapYoshiColors, serializeMapYoshiColors } from './yoshi-colors.ts';
 import { findRegion, listEditableRegionIds, spliceRegion } from './asm/markers.ts';
 import { applyPaletteEdits, readPaletteEdits } from './palette-edit.ts';
 import { applyIslandTilemapEdits, readIslandTilemapEdits } from './island-tilemap.ts';
@@ -101,6 +103,31 @@ console.log('=== Bank0F.asm (logo + intro-story) ===');
   // No edits → rebuild returns base unchanged.
   const baseStripped = base.replace(/^;@editable:logo-tilemap (begin|end)\r?\n/gm, '');
   assert(rebuildBank0FOverlay(base, baseStripped) === base, 'no-edit overlay rebuilds back to base');
+}
+
+// ── Bank17: Yoshi path coords, plus the later-added map Yoshi-color region ─────
+console.log('=== Bank17.asm (Yoshi paths + map Yoshi colors) ===');
+{
+  const base = read('yi/Banks/Bank17.asm');
+  const pathEdits = [{ table: 'dots' as const, offset: 0, value: 0x42 }];
+  const withPaths = applyWorldMapPathsEdits(base, pathEdits);
+  const colors = parseMapYoshiColors(base);
+  colors[3] = colors[3] === 9 ? 8 : 9;
+  const fresh = serializeMapYoshiColors(withPaths, colors);
+  assert(fresh.ok, 'current save (paths + map color) serializes');
+  if (fresh.ok) {
+    // An overlay from before the map region: path markers, no map markers / alias.
+    const old = fresh.text
+      .replace(/^;@editable:map-yoshi-level-colors (begin|end)\r?\n/gm, '')
+      .replace(/^DATA_map_yoshi_level_colors:\r?\n/m, '');
+    assert(!hasRegions(old, ['map-yoshi-level-colors']), 'stripped overlay lost the map-color markers');
+    const rebuilt = rebuildBank17Overlay(base, old);
+    assert(rebuilt === fresh.text, 'rebuild == a fresh save (byte-for-byte), map color + path edit kept');
+    assert(readWorldMapPathsEdits(base, rebuilt).length === 1, 'path edit preserved');
+    // A pre-region overlay with only path edits rebuilds to base ⊕ paths.
+    const pathsOnly = withPaths.replace(/^;@editable:map-yoshi-level-colors (begin|end)\r?\n/gm, '');
+    assert(rebuildBank17Overlay(base, pathsOnly) === withPaths, 'paths-only old overlay rebuilds to base ⊕ paths');
+  }
 }
 
 console.log(`\n${failures === 0 ? '✓ all overlay-data-migration pins pass' : `✗ ${failures} failure(s)`}`);

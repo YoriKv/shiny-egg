@@ -1,5 +1,6 @@
-// Per-level Yoshi-color editor — the App-level DRAFT of the DATA_yoshi_level_colors
-// table (one Yoshi color id per translevel slot) on the shared overlay-document
+// Per-level Yoshi-color editor — the App-level DRAFT of the two per-translevel
+// Yoshi tables: DATA_yoshi_level_colors (in-level color id) and
+// DATA_map_yoshi_level_colors (world-map Yoshi palette id), on the shared overlay-document
 // engine. Like the world-map + palette editors it gets draft/dirty/save/discard,
 // EditSession registration (so global Save / Test Level flush it before the
 // build) and unified undo/redo for free. `onSaved` marks the build dirty — the
@@ -10,8 +11,9 @@ import { useCallback } from 'react'
 import type { YoshiColorsModel } from '../../../preload/api'
 import { useOverlayDocument, type DocHistory } from './useOverlayDocument'
 
+const sameArr = (a: number[], b: number[]): boolean => a.length === b.length && a.every((c, i) => c === b[i])
 const eq = (a: YoshiColorsModel, b: YoshiColorsModel): boolean =>
-  a.colors.length === b.colors.length && a.colors.every((c, i) => c === b.colors[i])
+  sameArr(a.colors, b.colors) && sameArr(a.mapColors, b.mapColors)
 
 export interface YoshiColorsEditorApi {
   /** The draft model (null until loaded). The panel reads this. */
@@ -28,6 +30,11 @@ export interface YoshiColorsEditorApi {
   colorFor: (translevelId: number) => number | null
   /** Commit one color change for a translevel slot (one undo step). No-op if unchanged. */
   setColor: (translevelId: number, colorId: number) => void
+  /** The world-map Yoshi palette id (0..9) for a translevel slot, or null if
+   *  unloaded / outside the 68-slot map table. */
+  mapColorFor: (translevelId: number) => number | null
+  /** Commit one world-map color change (one undo step). No-op if unchanged. */
+  setMapColor: (translevelId: number, colorId: number) => void
 }
 
 /**
@@ -71,6 +78,27 @@ export function useYoshiColorsEditor(
     [doc]
   )
 
+  const mapColorFor = useCallback(
+    (translevelId: number): number | null => {
+      const m = doc.draft
+      if (!m || translevelId < 0 || translevelId >= m.mapColors.length) return null
+      return m.mapColors[translevelId] ?? null
+    },
+    [doc.draft]
+  )
+
+  const setMapColor = useCallback(
+    (translevelId: number, colorId: number) => {
+      const cur = doc.read()
+      if (!cur || translevelId < 0 || translevelId >= cur.mapColors.length) return
+      if (cur.mapColors[translevelId] === colorId) return
+      const mapColors = cur.mapColors.slice()
+      mapColors[translevelId] = colorId
+      doc.commit({ ...cur, mapColors })
+    },
+    [doc]
+  )
+
   return {
     model: doc.draft,
     dirty: doc.dirty,
@@ -81,6 +109,8 @@ export function useYoshiColorsEditor(
     save: doc.save,
     discard: doc.discard,
     colorFor,
-    setColor
+    setColor,
+    mapColorFor,
+    setMapColor
   }
 }

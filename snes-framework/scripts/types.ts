@@ -58,6 +58,11 @@ export interface SpritesetFilesModel {
 export interface YoshiColorsModel {
   /** `colors[translevelId]` = Yoshi color id (0..7). Length `YOSHI_COLOR_SLOTS`. */
   colors: number[];
+  /** `mapColors[translevelId]` = the WORLD-MAP Yoshi's palette id (0..9, an index
+   *  into `DATA_map_active_yoshi_color_ptr`; its own id order). A separate table,
+   *  `DATA_map_yoshi_level_colors` in Bank17.asm (`;@editable:map-yoshi-level-colors`).
+   *  Length `MAP_YOSHI_COLOR_SLOTS` (68: World 6's slots 8..11 have no entry). */
+  mapColors: number[];
 }
 
 /** One music setting's row in the set tables (see scripts/music-sets.ts).

@@ -237,6 +237,10 @@ export function vendoredV10SymbolMap(): SymbolMap {
   // byte = a Yoshi color id that selects a DATA_yoshi_palette_ptrs row). Read at
   // level load (Bank17 CODE_17E729). Used by the ROM importer + diff inventory.
   add('DATA_yoshi_level_colors', 0x028000);
+  // Per-level WORLD-MAP Yoshi-color LUT (Bank17, 68 bytes indexed by translevel
+  // slot; each byte indexes DATA_map_active_yoshi_color_ptr). Read by CODE_17C6EC.
+  // Used by the ROM importer + diff inventory.
+  add('DATA_map_yoshi_level_colors', 0x17c694);
 
   // Graphics pipeline (load_level_gfx consumers)
   add('DATA_scene_gfx_layout', 0x00ad6d);

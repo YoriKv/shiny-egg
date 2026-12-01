@@ -99,6 +99,26 @@ verifyTable('bg3', 'bg3Palette', 15);
 verifyTable('sprite', 'spritePalette', 30);
 verifyTable('yoshi', 'yoshiColor', 15);
 
+// ── Test 3b: world-map Yoshi palettes — 10 × 3 colors, each swatch's base word
+// equals the ROM word the pointer (bank $5F) addresses, and #0 is DATA_5FDF88.
+{
+  const g = group('map-yoshi');
+  assert(!!g && g.entries.length === 10, `map-yoshi: 10 entries (got ${g?.entries.length})`);
+  if (g) {
+    const blobPC = symbols.pc('DATA_master_palette_rom_blob');
+    assert(g.entries[0]!.swatches[0]!.offset === symbols.pc('DATA_5FDF88') - blobPC, 'map-yoshi #0 starts at DATA_5FDF88');
+    let ok = true;
+    for (const e of g.entries) {
+      if (e.swatches.length !== 3) ok = false;
+      for (const sw of e.swatches) {
+        const pc = blobPC + sw.offset;
+        if (sw.base !== (rom[pc]! | (rom[pc + 1]! << 8))) ok = false;
+      }
+    }
+    assert(ok, 'map-yoshi: every entry is 3 swatches whose base matches the ROM word');
+  }
+}
+
 // BG1 dark-world: select via isWorld6 (the alt pointer table). Verify entry #1
 // (where the dark table diverges from the normal one — ptr $0BBE vs $06D2).
 {
@@ -130,6 +150,40 @@ verifyTable('yoshi', 'yoshiColor', 15);
       if (live.get(sw.offset) !== sw.base) { ok = false; break; }
     }
     assert(ok, `backdrop: sampled colors match the live cart backdrop selection`);
+  }
+}
+
+// ── Test 3c: boss palettes — each fixed-source entry's swatches are the ROM words
+// at its label; small Baby Bowser mirrors sprite palette #04's row-14 half; the
+// message-box overlap with BG3 palette #0x0A is deliberately not flagged.
+{
+  const g = group('boss');
+  assert(!!g && g.entries.length === 9, `boss: 9 entries (got ${g?.entries.length})`);
+  if (g) {
+    const blobPC = symbols.pc('DATA_master_palette_rom_blob');
+    const byLabel = (l: string) => g.entries.find((e) => e.label === l);
+    const fixed: [string, string, number][] = [
+      ['Hookbill (giant) · shell', 'DATA_5FDA80', 15], ['Hookbill (giant) · head + limbs', 'DATA_5FDAA0', 15],
+      ['Hookbill room · background trees', 'DATA_5FDAC0', 15], ['Boss intro message box', 'DATA_5FC13A', 7],
+      ['Baby Bowser (giant) · face', 'DATA_5FEA00', 15], ['Baby Bowser (giant) · shell', 'DATA_5FEA1E', 15],
+      ['Baby Bowser (giant) · fur', 'DATA_5FEA3C', 15], ['Baby Bowser (growing) · fur', 'DATA_5FF5B0', 15]
+    ];
+    for (const [label, sym, n] of fixed) {
+      const e = byLabel(label);
+      const start = symbols.pc(sym) - blobPC;
+      const ok = !!e && e.swatches.length === n && e.swatches.every((s, i) =>
+        s.offset === start + i * 2 && s.base === (rom[blobPC + s.offset]! | (rom[blobPC + s.offset + 1]! << 8)));
+      assert(ok, `boss '${label}': ${n} swatches from ${sym} matching the ROM`);
+    }
+    const small = byLabel('Baby Bowser (small)');
+    const sp04 = group('sprite')?.entries[4];
+    assert(!!small && small.swatches.length === 15 && !!sp04 &&
+      small.swatches.every((s) => sp04.swatches.some((t) => t.offset === s.offset)),
+      'boss: small Baby Bowser = 15 colors of sprite palette #04');
+    assert(/shared with Sprite palettes #0x04/.test(small?.sublabel ?? ''), 'boss: small Baby Bowser notes it is sprite palette #04');
+    assert(!/shared with/.test(byLabel('Boss intro message box')?.sublabel ?? ''),
+      'boss: message-box entry has no shared note (its BG3 #0x0a overlap draws no pixels)');
+    assert(!/shared with/.test(byLabel('Hookbill (giant) · shell')?.sublabel ?? ''), 'boss: giant Hookbill row 0 shares nothing');
   }
 }
 

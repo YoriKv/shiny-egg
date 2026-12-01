@@ -8141,12 +8141,28 @@ CODE_17C677:
 	BNE.b CODE_17C677
 	RTS
 
+;-------------------------------------------------------------------------
+; DATA_map_yoshi_level_colors -- per-level WORLD-MAP Yoshi color, indexed by
+; translevel slot (world*12+level), value = index into
+; DATA_map_active_yoshi_color_ptr (0..9; a 3-color overworld Yoshi palette).
+; Independent of the in-level DATA_yoshi_level_colors (Bank02), with its own id
+; order. CODE_17C6EC reads byte [CurrentLevelFromMap] -> OBJ colors $CD-$CF and
+; byte [CurrentLevelFromMap+1] -> OBJ colors $DD-$DF (the next slot's Yoshi).
+; 68 bytes: World 6's slots 8..11 have no entry (a +1 read past the end lands
+; in the pointer table below).
+;-------------------------------------------------------------------------
+; ;@editable region: the editor's World Map panel writes each translevel slot's
+; map Yoshi color here (byteOffset = translevel; value 0..9). Splice is
+; byte-preserving -- see scripts/yoshi-colors.ts.
+;@editable:map-yoshi-level-colors begin
 DATA_17C694:
+DATA_map_yoshi_level_colors:
 	db $02,$05,$00,$04,$01,$03,$06,$07,$00,$00,$00,$00,$02,$05,$00,$04
 	db $01,$03,$06,$07,$00,$00,$00,$00,$02,$05,$00,$04,$01,$03,$06,$07
 	db $00,$00,$00,$00,$02,$05,$00,$04,$01,$03,$06,$07,$00,$00,$00,$00
 	db $02,$05,$00,$04,$01,$03,$06,$07,$00,$00,$00,$00,$02,$05,$00,$04
 	db $01,$03,$06,$02
+;@editable:map-yoshi-level-colors end
 
 ; Per-Yoshi-color overworld palette pointers (10 entries -- one per Yoshi color slot).
 ; Raidenthequick: `DATA_map_active_yoshi_color_ptr` at $17:C6D8.
@@ -8162,13 +8178,13 @@ CODE_17C6EC:
 	REP.b #$30
 	LDX.w !RAM_YI_Level_CurrentLevelFromMapLo
 CODE_17C6F7:
-	LDA.w DATA_17C694,x
+	LDA.w DATA_map_yoshi_level_colors,x
 	AND.w #$00FF
 	ASL
 	TAY
 	LDA.w DATA_map_active_yoshi_color_ptr,y
 	STA.b $00
-	LDA.w DATA_17C694+$01,x
+	LDA.w DATA_map_yoshi_level_colors+$01,x
 	AND.w #$00FF
 	ASL
 	TAY

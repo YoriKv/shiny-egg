@@ -111,7 +111,10 @@ import {
 import {
   parseYoshiColors,
   serializeYoshiColors,
-  YOSHI_COLORS_FILE
+  parseMapYoshiColors,
+  serializeMapYoshiColors,
+  YOSHI_COLORS_FILE,
+  MAP_YOSHI_COLORS_FILE
 } from 'snes-framework/yoshi-colors'
 import {
   MUSIC_SETS_BANK00_FILE,
@@ -1742,35 +1745,56 @@ export async function saveWorldMapPathsResource(model: unknown): Promise<SaveRes
   return { ok: true, files: [WORLD_MAP_PATHS_FILE] }
 }
 
-// ── Per-level Yoshi-color table ────────────────────────────────────────────
-// `DATA_yoshi_level_colors` is a `db` byte table in a `;@editable` region of
-// Bank02.asm (one Yoshi color id per translevel slot). An edit is an asm edit →
-// overlay copy of Bank02.asm (build-tree path, build dirty on save via the
-// renderer's onSaved) — same shape as the world-map entrance editor above.
-// Fixed length, so no byte budget. Edited by the World Map panel.
+// ── Per-level Yoshi-color tables ───────────────────────────────────────────
+// Two `db` byte tables, one document: `DATA_yoshi_level_colors` (Bank02.asm, the
+// in-level Yoshi color per translevel slot) and `DATA_map_yoshi_level_colors`
+// (Bank17.asm, the world-map Yoshi palette per slot), each in its own
+// `;@editable` region. An edit is an asm edit → overlay copy of the file
+// (build-tree path, build dirty on save via the renderer's onSaved) — same shape
+// as the world-map entrance editor above. Fixed length, so no byte budget.
+// Edited by the World Map panel.
 
-/** Load the Yoshi-color table (overlay-first) into its `colors[translevelId]` model. */
+/** Load both Yoshi-color tables (overlay-first) into one model. */
 export function loadYoshiColorsResource(): YoshiColorsModel {
-  const { contentText } = readOverlayFirst(YOSHI_COLORS_FILE)
-  return parseYoshiColors(contentText)
+  const { colors } = parseYoshiColors(readOverlayFirst(YOSHI_COLORS_FILE).contentText)
+  const mapColors = parseMapYoshiColors(readOverlayFirst(MAP_YOSHI_COLORS_FILE).contentText)
+  return { colors, mapColors }
 }
 
-/** Splice the edited Yoshi-color ids into the active project's overlay copy of
- *  Bank02.asm and write it back (atomic). Splices onto the OVERLAY-first content
- *  so a sibling edit in the same file survives; only changed bytes are rewritten.
- *  Renderer marks the build dirty on success (asm edits don't render live). */
+/** Splice the edited color ids into the active project's overlay copies and
+ *  write them back (atomic per file). Splices onto the OVERLAY-first content so
+ *  a sibling edit in the same file survives; only changed bytes are rewritten.
+ *  Bank17 is written only when a map color actually changed, so an in-level-only
+ *  edit never needs (or touches) the Bank17 overlay. Both splices are validated
+ *  before either file is written. Renderer marks the build dirty on success. */
 export async function saveYoshiColorsResource(model: unknown): Promise<SaveResourceResult> {
   const projectId = getCurrentProjectId()
   if (!projectId) return { ok: false, error: 'No active project to save into.' }
   const compat = ensureProjectBaseCompatible(projectId)
   if (!compat.ok) return { ok: false, error: compat.error ?? 'Project base mismatch.' }
+  const m = model as YoshiColorsModel
 
-  const { contentText } = readOverlayFirst(YOSHI_COLORS_FILE)
-  const result = serializeYoshiColors(contentText, model as YoshiColorsModel)
-  if (!result.ok) return { ok: false, error: result.error }
+  const levelText = readOverlayFirst(YOSHI_COLORS_FILE).contentText
+  const levelResult = serializeYoshiColors(levelText, m)
+  if (!levelResult.ok) return { ok: false, error: levelResult.error }
 
-  await saveOverlayFile(projectId, YOSHI_COLORS_FILE, result.text)
-  return { ok: true, files: [YOSHI_COLORS_FILE] }
+  const mapText = readOverlayFirst(MAP_YOSHI_COLORS_FILE).contentText
+  const curMap = parseMapYoshiColors(mapText)
+  const mapChanged = Array.isArray(m.mapColors) && m.mapColors.some((c, i) => i < curMap.length && c !== curMap[i])
+  let mapOut: string | null = null
+  if (mapChanged) {
+    const mapResult = serializeMapYoshiColors(mapText, m.mapColors)
+    if (!mapResult.ok) return { ok: false, error: mapResult.error }
+    mapOut = mapResult.text
+  }
+
+  await saveOverlayFile(projectId, YOSHI_COLORS_FILE, levelResult.text)
+  const files = [YOSHI_COLORS_FILE]
+  if (mapOut !== null) {
+    await saveOverlayFile(projectId, MAP_YOSHI_COLORS_FILE, mapOut)
+    files.push(MAP_YOSHI_COLORS_FILE)
+  }
+  return { ok: true, files }
 }
 
 /** Load an `;@editable` asm region (overlay-first content, base-derived budget)

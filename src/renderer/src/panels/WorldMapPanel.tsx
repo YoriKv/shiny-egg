@@ -16,7 +16,7 @@
 // checkpoint re-entry level is a sub-room dropdown; entrance state is a friendly
 // enum. Re-renders on catalog refresh.
 
-import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import type { WorldMapEditorApi } from '../edit-session/useWorldMapEditor'
 import type { WorldMapPathsEditorApi } from '../edit-session/useWorldMapPathsEditor'
 import type { YoshiColorsEditorApi } from '../edit-session/useYoshiColorsEditor'
@@ -38,6 +38,13 @@ import { hex0x } from '../lib/hex'
  *  $00 green … $07 brown). Renderer-local so the panel needn't import the Node
  *  framework module. */
 const YOSHI_COLOR_NAMES = ['Green', 'Light Blue', 'Yellow', 'Red', 'Pink', 'Cyan', 'Purple', 'Brown'] as const
+
+/** World-map Yoshi palette id → name (id = index into
+ *  DATA_map_active_yoshi_color_ptr; its own order, NOT the in-level ids). Names
+ *  describe the vanilla colors; 8 and 9 are unused magenta placeholders. */
+const MAP_YOSHI_COLOR_NAMES = [
+  'Light Blue', 'Lavender', 'Green', 'Brown', 'Yellow', 'Red', 'Pink', 'Dark Purple', 'Unused 8', 'Unused 9'
+] as const
 
 /** Translevel slots whose Yoshi is engine-forced green rather than read from
  *  DATA_yoshi_level_colors — the two engine-booted intro scenes:
@@ -70,10 +77,16 @@ function SwatchStrip({ colors }: { colors: string[] }): JSX.Element {
 function YoshiColorField({
   value,
   rows,
+  names,
+  what,
   onChange
 }: {
   value: number
   rows: string[][]
+  /** Display name per color id. */
+  names: readonly string[]
+  /** Tooltip noun, e.g. "Yoshi color" / "Map Yoshi color". */
+  what: string
   onChange: (colorId: number) => void
 }): JSX.Element {
   const [open, setOpen] = useState(false)
@@ -111,14 +124,14 @@ function YoshiColorField({
     }
     setOpen((o) => !o)
   }
-  const name = YOSHI_COLOR_NAMES[value] ?? `#${value}`
+  const name = names[value] ?? `#${value}`
   return (
     <div className="se-yoshi" ref={ref}>
       <button
         ref={btnRef}
         type="button"
         className="se-yoshi__btn"
-        title={`Yoshi color: ${name} (color ${value})`}
+        title={`${what}: ${name} (color ${value})`}
         onClick={toggle}
       >
         <SwatchStrip colors={rows[value] ?? []} />
@@ -138,7 +151,7 @@ function YoshiColorField({
               }}
             >
               <SwatchStrip colors={row} />
-              <span className="se-yoshi__name">{YOSHI_COLOR_NAMES[id] ?? `#${id}`}</span>
+              <span className="se-yoshi__name">{names[id] ?? `#${id}`}</span>
             </button>
           ))}
         </div>
@@ -416,26 +429,33 @@ export function WorldMapBody({
   // `base` is pristine; the live palette draft overlays it by blob offset, so the
   // dropdown previews the SAME colors the canvas shows (saved + unsaved edits).
   // Base changes only on rebuild/extract, so a one-shot fetch on mount suffices.
+  // The world-map Yoshi's 10 three-color palettes come from the `map-yoshi` group
+  // the same way.
   const [yoshiGroup, setYoshiGroup] = useState<PaletteCatalogGroup | null>(null)
+  const [mapYoshiGroup, setMapYoshiGroup] = useState<PaletteCatalogGroup | null>(null)
   useEffect(() => {
     let alive = true
     void window.shinyEgg.render.paletteCatalog().then((cat) => {
-      if (alive) setYoshiGroup(cat?.catalog.find((g) => g.id === 'yoshi') ?? null)
+      if (!alive) return
+      setYoshiGroup(cat?.catalog.find((g) => g.id === 'yoshi') ?? null)
+      setMapYoshiGroup(cat?.catalog.find((g) => g.id === 'map-yoshi') ?? null)
     })
     return () => {
       alive = false
     }
   }, [])
-  const yoshiRows = useMemo(
-    () =>
-      yoshiGroup?.entries.map((e) =>
+  const toRows = useCallback(
+    (g: PaletteCatalogGroup | null): string[][] | null =>
+      g?.entries.map((e) =>
         e.swatches.map((s) => {
           const edit = s.offset >= 0 ? paletteDraft.get(s.offset) : undefined
           return bgr15ToHex(edit ?? s.base)
         })
       ) ?? null,
-    [yoshiGroup, paletteDraft]
+    [paletteDraft]
   )
+  const yoshiRows = useMemo(() => toRows(yoshiGroup), [toRows, yoshiGroup])
+  const mapYoshiRows = useMemo(() => toRows(mapYoshiGroup), [toRows, mapYoshiGroup])
 
   // Discover the drilled level's sub-rooms for the checkpoint dropdown. Computed
   // before the guards (null-safe) so the hook order is stable.
@@ -551,7 +571,7 @@ export function WorldMapBody({
         <div className="se-worldmap__list">
           <p className="se-worldmap__note">
             Each level's data record (<b>Plays</b>), progression (<b>Unlocks</b>) and{' '}
-            <b>Yoshi</b> color — the world's flow. Test Level to verify. Click a level to edit its
+            <b>Yoshi</b> colors (in the level, and on the map) — the world's flow. Test Level to verify. Click a level to edit its
             spawn + checkpoints; unwired slots (removed levels) can be re-wired. The Yoshi path
             (map positions) is edited on the map below.
           </p>
@@ -569,6 +589,9 @@ export function WorldMapBody({
                 <th title="Which Yoshi color plays this level (DATA_yoshi_level_colors). The swatch row is that Yoshi's palette (previews live palette edits).">
                   Yoshi
                 </th>
+                <th title="The Yoshi drawn at this level on the world map (DATA_map_yoshi_level_colors) — a separate table from the in-level color, with its own palettes. The swatch row is that palette (previews live palette edits).">
+                  Map Yoshi
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -579,7 +602,7 @@ export function WorldMapBody({
                       <td className="se-worldmap__c-slot">{s.slot}</td>
                       <td
                         className="se-worldmap__c-name se-worldmap__empty-label"
-                        colSpan={4}
+                        colSpan={5}
                         title="The bonus tile boots a GameMode $2A minigame code scene — it has no entrance record or level data to edit."
                       >
                         {s.name}
@@ -593,7 +616,7 @@ export function WorldMapBody({
                       <td className="se-worldmap__c-slot">{s.slot}</td>
                       <td
                         className="se-worldmap__c-name se-worldmap__empty-label"
-                        colSpan={3}
+                        colSpan={4}
                         title={s.name}
                       >
                         unwired — {s.name}
@@ -669,7 +692,29 @@ export function WorldMapBody({
                         <YoshiColorField
                           value={yoshi.colorFor(s.translevelId) ?? 0}
                           rows={yoshiRows}
+                          names={YOSHI_COLOR_NAMES}
+                          what="Yoshi color"
                           onChange={(id) => yoshi.setColor(s.translevelId, id)}
+                        />
+                      )}
+                    </td>
+                    <td className="se-worldmap__c-yoshi">
+                      {!mapYoshiRows || !yoshi.model ? (
+                        <span className="se-meta-xs">…</span>
+                      ) : yoshi.mapColorFor(s.translevelId) === null ? (
+                        <span
+                          className="se-meta-xs"
+                          title="The world-map Yoshi table ends at World 6 slot 8 — this slot has no entry."
+                        >
+                          —
+                        </span>
+                      ) : (
+                        <YoshiColorField
+                          value={yoshi.mapColorFor(s.translevelId) ?? 0}
+                          rows={mapYoshiRows}
+                          names={MAP_YOSHI_COLOR_NAMES}
+                          what="Map Yoshi color"
+                          onChange={(id) => yoshi.setMapColor(s.translevelId, id)}
                         />
                       )}
                     </td>
@@ -794,11 +839,14 @@ export function WorldMapBody({
             paths.saving
           }
           onClick={() =>
-            void Promise.all([
-              editor.dirty ? editor.save() : Promise.resolve(true),
-              yoshi.dirty ? yoshi.save() : Promise.resolve(true),
-              paths.dirty ? paths.save() : Promise.resolve(true)
-            ])
+            // Sequential, not Promise.all: the Yoshi-color and path documents both
+            // read-modify-write the Bank17.asm overlay, so concurrent saves would
+            // drop one side's splice.
+            void (async () => {
+              if (editor.dirty) await editor.save()
+              if (yoshi.dirty) await yoshi.save()
+              if (paths.dirty) await paths.save()
+            })()
           }
         >
           {editor.saving || yoshi.saving || paths.saving ? 'Saving…' : 'Save'}

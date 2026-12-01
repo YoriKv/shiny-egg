@@ -44,7 +44,7 @@
 ;#                                                           the bit-15-flagged "second" compression format
 ;#                                                           (Lunar Compress LC_LZ16)
 ;#   $5F:9380        Title-screen tilemap                  -- DATA_5F9380 (uncompressed `dw` block; already annotated)
-;#   $5F:DA80        Hookbill the Koopa shell palette      -- DATA_5FDA80 (15-color BGR-15 palette; already annotated)
+;#   $5F:DA80        giant Hookbill palette block          -- DATA_5FDA80..DADC (48 words: CGRAM 1-15, 224-239, 240-255; loaded by Bank01 CODE_019291)
 ;#   $5F:DA9E..      more uncompressed palette / mode-7    -- many small `dw` blocks (palettes, fade ramps, anim frames)
 ;#                   support tables                           interleaved through the rest of bank $5F
 ;#   $5F:FCE4+       garbage data (V1.1) or freespace pad (V1.0)
@@ -2833,7 +2833,7 @@ DATA_5FDA00:
 	dw $5ED0,$566E,$4A0C,$3DCA,$3DA9,$3567,$3147,$2906
 	dw $5ED0,$566E,$4A0C,$3DCA,$3DA9,$3567,$3147,$2906
 
-DATA_5FDA80:								; Note: Hookbill the Koopa shell palette.
+DATA_5FDA80:								; Giant Hookbill palette block (with DATA_5FDA9E/5FDAA0/5FDABE/5FDAC0); see Bank01 CODE_019291.
 	dw $0000,$7FFF,$591F,$591F,$591F,$591F,$591F,$250C
 	dw $2510,$1CF5,$00DA,$001F,$3DD2,$4EF7,$67BD
 

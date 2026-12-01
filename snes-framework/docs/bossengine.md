@@ -165,7 +165,7 @@ $18,x state index    Routine                         Behaviour
                                                       and animation tile/palette, then JMP CODE_01819F.
   $08 = 4          CODE_0181A8 hookbill_init_graphics   Decompress gfx ID $4D to VRAM $2800. Then INC $18 by 2.
   $0A = 5          CODE_0181B2 hookbill_init_graphics_2 Decompress gfx ID $4E to VRAM $2C00. Then INC $18 by 2.
-  $0C = 6          CODE_0181C5 hookbill_init_sprites    JSL CODE_0181FB (decompress shell + load palette).
+  $0C = 6          CODE_0181C5 hookbill_init_sprites    JSL CODE_0181FB (gfx $F8 + DATA_5FC13A -> CGRAM 9-15, the colors of Kamek's message-box window; also called by Baby Bowser's small phase).
                                                       Issue music fade, spawn Kamek (sprite $DD via CODE_03A364).
                                                       Set Kamek X-vel $7C0, init Kamek "throwing magic" state.
                                                       Play sound $48, JSL CODE_04F74A.
@@ -277,15 +277,15 @@ $6E hookbill_final                        -> JML CODE_03A32E (terminates boss, q
 
 ```
 $1080 = 0?  -> CODE_018CD8  (idle path: just refresh OAM)
-$1080 = 1?  -> CODE_018CC7  (intro tail: shape Kamek's OAM)
-otherwise   -> CODE_018D1C (full SuperFX boss draw) then CODE_018A50 (Mode-7 matrix)
+$1080 = 1?  -> CODE_018D1C (full SuperFX boss draw) then CODE_018A50 (Mode-7 matrix)
+otherwise   -> CODE_018CC7
 
 Then:
   JSL CODE_03AF23  (shared sprite housekeeping)
   TXY; LDA $76,x; ASL; TAX
   JSR (DATA_0189A4,x)  ; dispatch combat state
 
-If $1080 >= 2:
+If $1080 == 1:
   JSR CODE_0191BB   (post-state collision check 1)
   JSR CODE_01922A   (post-state collision check 2)
   JSR CODE_018A95   (per-frame SuperFX draw call selector)
@@ -294,10 +294,21 @@ If $1080 >= 2:
 RTL
 ```
 
-`$1080` is the "phase token" -- `$00` during the Kamek-growing intro,
-`$01` between Kamek-throw and boss-active, `>= $02` during combat. This
-lets the boss tick AT ALL during the cinematic without running combat
-state transitions yet.
+`$1080` is the "phase token" -- `$00` before Kamek grows him, `$01`
+for the whole giant (Mode-7) fight (INC'd by state $5E), `$02` from the
+shell break on (INC'd by state $6A). The post-state pipeline runs only in
+phase `$01`, so the boss ticks during the cinematics without running
+combat collision / palette work.
+
+**Palette.** `CODE_01924D` is the hit flash: it flashes CGRAM 1-11, 225-235,
+241-251 (`DATA_5FA570`) and 12-15 (`DATA_5FA586`), then restores via
+`CODE_019291`, which copies the contiguous 48-word giant-Hookbill block at
+`DATA_5FDA80`: CGRAM 1-15, 224-239 (`DATA_5FDA9E`), 240-255 (`DATA_5FDABE`).
+State $5C (`hookbill_begin_init2`, the Mode-7 setup) calls the same routine,
+so that block is his palette for the whole fight: CGRAM 1-15 is the shell (the
+Mode-7 layer), OBJ 6 (224-239) his head and limbs, and OBJ 7 (240-255) the
+room's background trees, which the fog fade (`hookbill_init_fog_stay`) already
+targets with the same `DATA_5FDABE` words.
 
 ---
 
@@ -470,7 +481,7 @@ make him grow back after wobbling).
 ### 4.4 Hookbill-specific SuperFX: shadow / body OAM
 
 `CODE_018D1C` is the full "draw Hookbill" routine, called every
-frame by Main (when $1080 != 0/1). It packs ~16 sprite-table
+frame by Main (when $1080 == 1). It packs ~16 sprite-table
 parameters into the SuperFX scratch RAM at `$6000..$6052`:
 
 - $6000 = DATA_018B46 bank byte (sprite tile-info table base)
@@ -820,9 +831,8 @@ canonical "boss done, hand off to closer" idiom.
   to confirm.
 - **`$16,x`** is a "sub-state counter" used by hand-rolled per-state
   logic (countdown, animation phase).
-- Boss-room cinematic flag: `$1080`. When `>= 2`, combat is live;
-  when `0`, the boss is invisible; when `1`, the Kamek-growing intro
-  is mid-animation.
+- Boss-room phase token: `$1080`. `0` before Kamek grows him, `1` for
+  the giant fight (combat live), `2` from the shell break on.
 - **Egg-hit counter** (Hookbill): `$107C`, `$107E` (increment by 2,
   3rd hit = $06).
 - **Player invincibility** (after boss bounce): `$7AF6,x` =
@@ -863,7 +873,7 @@ canonical "boss done, hand off to closer" idiom.
 
 ## 10. Open questions
 
-1. **Hookbill state $5E PLA/RTL trick** — **RESOLVED 2026-05-25.** Confirmed and sharpened. The `PLA/RTL` is on the **transition-frame branch only** (`CODE_019ED2` at `Bank01.asm:3624-3674`) — the branch that does `INC $1080` (line 3633) promoting the boss from phase 1 to phase ≥2. The other state-$5E exit path (`CODE_019ED1` at line 3622, still ticking the crouch animation) uses a normal `RTS`, so the trick is scoped exactly to the transition frame. The conflict it solves: the dispatcher in `main_hookbill` (`Bank01.asm:759`) calls each state via `JSR.w (DATA_hookbill_state_ptr,x)`, then lines 760-768 run 5 post-state routines (`CODE_0191BB` collision, `CODE_01922A` hit detection, `CODE_018A95` SuperFX draw selector, `CODE_01924D` palette mirror, `CODE_0192DA` camera/X clamp) — gated on `$1080 >= 2`. State $5E itself does `INC $1080` inside this branch, so without the PLA/RTL the just-incremented value would pass the gate and fire all 5 against a slot that has just been heavily re-initialised for the shell phase (Mode-7 OAM extension words, four matrix-setup JSRs, slot Y nudged, etc.). Running collision + draw + palette + camera against that half-built transitional state would corrupt the freshly-prepared Mode-7 sprite or register spurious collisions. `PLA` discards the dispatcher's return address; `RTL` returns directly to `main_hookbill`'s `JSL` caller, bypassing the entire post-JSR tail.
+1. **Hookbill state $5E PLA/RTL trick** — **RESOLVED 2026-05-25.** Confirmed and sharpened. The `PLA/RTL` is on the **transition-frame branch only** (`CODE_019ED2` at `Bank01.asm:3624-3674`) — the branch that does `INC $1080` (line 3633) promoting the boss from phase 0 to phase 1 (giant combat). The other state-$5E exit path (`CODE_019ED1` at line 3622, still ticking the crouch animation) uses a normal `RTS`, so the trick is scoped exactly to the transition frame. The conflict it solves: the dispatcher in `main_hookbill` (`Bank01.asm:759`) calls each state via `JSR.w (DATA_hookbill_state_ptr,x)`, then lines 760-768 run 5 post-state routines (`CODE_0191BB` collision, `CODE_01922A` hit detection, `CODE_018A95` SuperFX draw selector, `CODE_01924D` palette mirror, `CODE_0192DA` camera/X clamp) — gated on `$1080 == 1`. State $5E itself does `INC $1080` inside this branch, so without the PLA/RTL the just-incremented value would pass the gate and fire all 5 against a slot that has just been heavily re-initialised for the shell phase (Mode-7 OAM extension words, four matrix-setup JSRs, slot Y nudged, etc.). Running collision + draw + palette + camera against that half-built transitional state would corrupt the freshly-prepared Mode-7 sprite or register spurious collisions. `PLA` discards the dispatcher's return address; `RTL` returns directly to `main_hookbill`'s `JSL` caller, bypassing the entire post-JSR tail.
 
 2. **Hookbill states $00 and $14** — **RESOLVED 2026-05-25.** Both states are **LIVE**, not vestigial. The doc note was wrong.
    - **State $00 (`CODE_hookbill_start_crawl`)** is the canonical reset destination of state $02 (`CODE_hookbill_crawl_forward`). At `Bank01.asm:1779`, after the three crawl timers all expire, the handler does `STZ.b $76,x` (writing $00) and `RTS` — putting Hookbill back into `start_crawl` to re-seed the next crawl cycle. So state $00 is the loop entry, not a dead slot.

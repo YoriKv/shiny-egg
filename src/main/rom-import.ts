@@ -64,7 +64,13 @@ import {
 } from './rom-import-gfx'
 import { applyLevelRemoval } from './level-removal'
 import { snesToPC, vendoredV10SymbolMap } from 'snes-framework/symbol-map'
-import { YOSHI_COLOR_SLOTS, YOSHI_COLOR_MAX } from 'snes-framework/yoshi-colors'
+import {
+  YOSHI_COLOR_SLOTS,
+  YOSHI_COLOR_MAX,
+  MAP_YOSHI_COLOR_SLOTS,
+  MAP_YOSHI_COLOR_MAX,
+  MAP_YOSHI_COLORS_LABEL
+} from 'snes-framework/yoshi-colors'
 import type { PaletteEdit, StringTableModel, WorldMapModel, YoshiColorsModel } from 'snes-framework/types'
 import type {
   RomImportApplyResult,
@@ -558,36 +564,40 @@ interface YoshiColorsAnalysis extends RomImportYoshiColors {
 }
 
 /**
- * Diff the foreign cart's per-level Yoshi-color table (`DATA_yoshi_level_colors`,
- * 72 bytes at a fixed vanilla address) against base and layer the changed slots
- * onto the project's overlay-first Yoshi-color model. Only meaningful on a
- * V1.0-derived cart (fixed address). A slot the hack left at vanilla is never
- * touched (unrelated user edits survive); a slot the user already edited that the
- * hack also changed counts as a conflict (import overwrites it). The Yoshi twin of
+ * Diff the foreign cart's two per-level Yoshi-color tables — in-level
+ * (`DATA_yoshi_level_colors`, 72 bytes) and world-map
+ * (`DATA_map_yoshi_level_colors`, 68 bytes), both at fixed vanilla addresses —
+ * against base and layer the changed slots onto the project's overlay-first
+ * Yoshi-color model. Only meaningful on a V1.0-derived cart (fixed address). A
+ * slot the hack left at vanilla is never touched (unrelated user edits survive);
+ * a slot the user already edited that the hack also changed counts as a conflict
+ * (import overwrites it). Counts sum both tables. The Yoshi twin of
  * {@link analyzeGradient}, but model-based (like the world-map import) since the
- * table is edited as a whole model, not offset edits.
+ * tables are edited as a whole model, not offset edits.
  */
 function analyzeYoshiColors(foreign: Buffer, base: Buffer): YoshiColorsAnalysis {
   const empty: YoshiColorsAnalysis = { model: null, changed: 0, conflicts: 0 }
   try {
-    const pc = vendoredV10SymbolMap().pc('DATA_yoshi_level_colors')
-    if (pc < 0 || pc + YOSHI_COLOR_SLOTS > foreign.length || pc + YOSHI_COLOR_SLOTS > base.length) {
-      return empty
-    }
+    const syms = vendoredV10SymbolMap()
     // Overlay-first model = what we layer onto (preserves prior Yoshi-color edits).
     const model = loadYoshiColorsResource()
-    if (model.colors.length !== YOSHI_COLOR_SLOTS) return empty
     let changed = 0
     let conflicts = 0
-    for (let slot = 0; slot < YOSHI_COLOR_SLOTS; slot++) {
-      const b = base[pc + slot]!
-      const f = foreign[pc + slot]!
-      if (f === b) continue // unchanged from vanilla
-      if (f > YOSHI_COLOR_MAX) continue // not a valid color id — don't import garbage
-      if (model.colors[slot] !== b) conflicts++ // project already edited this slot
-      model.colors[slot] = f
-      changed++
+    const layer = (pc: number | undefined, slots: number, max: number, into: number[]): void => {
+      if (pc === undefined || pc < 0 || pc + slots > foreign.length || pc + slots > base.length) return
+      if (into.length !== slots) return
+      for (let slot = 0; slot < slots; slot++) {
+        const b = base[pc + slot]!
+        const f = foreign[pc + slot]!
+        if (f === b) continue // unchanged from vanilla
+        if (f > max) continue // not a valid color id — don't import garbage
+        if (into[slot] !== b) conflicts++ // project already edited this slot
+        into[slot] = f
+        changed++
+      }
     }
+    layer(syms.tryPc('DATA_yoshi_level_colors'), YOSHI_COLOR_SLOTS, YOSHI_COLOR_MAX, model.colors)
+    layer(syms.tryPc(MAP_YOSHI_COLORS_LABEL), MAP_YOSHI_COLOR_SLOTS, MAP_YOSHI_COLOR_MAX, model.mapColors)
     if (changed === 0) return empty
     return { model, changed, conflicts }
   } catch {

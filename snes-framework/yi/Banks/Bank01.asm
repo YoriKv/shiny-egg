@@ -381,8 +381,10 @@ CODE_0181BA:
 
 ;-------------------------------------------------------------------------
 ; Init state $0C: spawn Kamek + ancillary sprites for the boss intro.
-;   - JSL CODE_0181FB: decompresses palette gfx $F8 into VRAM $3400 and
-;     populates palette mirror rows.
+;   - JSL CODE_0181FB: decompresses gfx $F8 into VRAM $3400 and copies
+;     DATA_5FC13A (7 colors) to CGRAM 9-15 -- the colors Kamek's message-box
+;     window draws with. The same call is made by Baby Bowser's small phase
+;     (Bank0D) where the cutscene Kamek ($048) spawns. Not Hookbill's palette.
 ;   - Queues music fade (!Define_YI_MusicID_FadeMusicCommand) and the
 ;     boss-intro "magic" Kamek (sprite $DD via CODE_spawn_sprite_active).
 ;   - Plays sound $48 (boss-music intro).
@@ -709,17 +711,18 @@ DATA_hookbill_state_ptr:                     ; Raidenthequick: DATA_hookbill_sta
 
 ;-------------------------------------------------------------------------
 ; Hookbill Main (per-frame).
-; Reads $1080 (player/intro counter):
+; Reads $1080 (boss phase: 0 = before Kamek grows him, 1 = giant combat --
+; INC'd by state $5E -- and 2 = shell break / death, INC'd by state $6A):
 ;   0     -> CODE_018CD8 (idle path -- just refresh OAM during cinematic)
-;   1     -> CODE_018CC7 (intro tail -- shape Kamek-throw OAM)
-;   other -> normal combat path (CODE_018D1C + CODE_018A50)
+;   1     -> giant combat path (CODE_018D1C + CODE_018A50)
+;   other -> CODE_018CC7
 ; Then JSL CODE_03AF23 (shared sprite housekeeping), then dispatches
 ; via DATA_hookbill_state_ptr on $76,x (state byte, doubled into X).
-; After the state handler returns (and only when $1080 >= 2), runs
+; After the state handler returns (and only when $1080 == 1), runs
 ; per-frame post-state pipeline:
 ;   - CODE_0191BB / 01922A : collision / hit detection
 ;   - CODE_018A95          : SuperFX shadow/body draw selector
-;   - CODE_01924D          : palette mirror update (boss color cycle)
+;   - CODE_01924D          : hit flash + palette restore (CODE_019291)
 ;   - CODE_0192DA          : camera/X-position clamp
 ;
 ; INPUTS:    M=$20 X=$20
@@ -1634,6 +1637,12 @@ CODE_01927E:
 
 ;---------------------------------------------------------------------------
 
+;-------------------------------------------------------------------------
+; CODE_019291: load giant Hookbill's palette -- the contiguous 48-word block
+; at DATA_5FDA80: CGRAM 1-15 <- DATA_5FDA80, 224-239 <- DATA_5FDA9E,
+; 240-255 <- DATA_5FDABE (also into the $702D6C/$702F2C fade buffers).
+; Called when he grows (state $5C) and after each hit flash (CODE_01924D).
+;-------------------------------------------------------------------------
 CODE_019291:
 	LDX.b #$1C
 CODE_019293:

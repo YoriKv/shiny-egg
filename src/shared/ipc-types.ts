@@ -1467,9 +1467,10 @@ export interface RomImportGradient {
 }
 
 /** Per-level Yoshi-color changes detected in the foreign cart
- *  (`DATA_yoshi_level_colors`: one color id per translevel slot). */
+ *  (`DATA_yoshi_level_colors` + the world-map `DATA_map_yoshi_level_colors`: one
+ *  color id per translevel slot each). */
 export interface RomImportYoshiColors {
-  /** Translevel slots whose Yoshi color id differs from base. */
+  /** Slots (summed over both tables) whose Yoshi color id differs from base. */
   changed: number
   /** Of those, how many you've already edited in this project (overwrite warning). */
   conflicts: number
