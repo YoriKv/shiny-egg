@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.7.13 - 2026-12-08
+
+- Merged in: https://github.com/YoriKv/shiny-egg/pull/7
+-   New Sprite Properties panel edits how each sprite type reacts to Yoshi and terrain, plus its colors and gravity
+-   New Autoscroll panel edits autoscroll checkpoints in a list or by dragging them on the level, with a camera preview that plays the scroll back
+
 ## v0.7.12 - 2026-12-01
 
 - World Map panel can set each level's world map Yoshi color

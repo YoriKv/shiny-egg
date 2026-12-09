@@ -11,6 +11,7 @@ import path from 'node:path';
 import { FRAMEWORK_ROOT, devCartPaths, loadDevCart } from './engine/dev-cart.ts';
 import { ROM_TABLE_PATCHES, applyRomTablePatch, romTablePatch } from './rom-table-patches.ts';
 import { parseSpritesetFiles, serializeSpritesetFiles } from './spriteset-files.ts';
+import { parseSpriteProperties, serializeSpriteProperties } from './sprite-property-tables.ts';
 
 let failures = 0;
 const assert = (condition: boolean, message: string): void => {
@@ -63,6 +64,24 @@ console.log('=== spriteset-files: overlay text and model agree ===');
   let threw = false;
   try { patch.fromModel({ rows: model.rows.slice(1) }); } catch { threw = true; }
   assert(threw, 'malformed model is rejected');
+}
+
+console.log('=== sprite property tables: overlay text and model agree ===');
+{
+  const text = readFileSync(path.join(FRAMEWORK_ROOT, romTablePatch('sprite-gfx-files').file), 'utf8');
+  const model = parseSpriteProperties(text);
+  model.tables.priorityAttr[0x01e] = 0x0a05;
+  model.tables.gfxFile[0x01e] = 0x0029;
+  model.tables.render[0x01e] = 0x2805;
+  const saved = serializeSpriteProperties(text, model);
+  assert(saved.ok, 'edited model serializes');
+  for (const kind of ['sprite-priority-attr', 'sprite-gfx-files', 'sprite-render-control'] as const) {
+    const patch = romTablePatch(kind);
+    if (saved.ok) assert(same(patch.fromAsm(saved.text), patch.fromModel(model)), `${kind}: fromAsm(saved overlay) == fromModel(draft)`);
+    let threw = false;
+    try { patch.fromModel({ tables: {} }); } catch { threw = true; }
+    assert(threw, `${kind}: malformed model is rejected`);
+  }
 }
 
 if (failures > 0) {
