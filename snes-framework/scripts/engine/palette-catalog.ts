@@ -175,7 +175,13 @@ interface SlotTable {
   withAltTail?: boolean;
   /** Per-entry secondary label (the CGRAM rows + pipeline meaning). */
   sublabel: string;
+  /** Friendly name per entry id, when the ids have fixed meanings. */
+  names?: readonly string[];
 }
+
+/** Yoshi color id → name (id = index into `DATA_yoshi_palette_ptrs`, the value
+ *  `DATA_yoshi_level_colors` stores per level). Names describe the vanilla colors. */
+const YOSHI_PALETTE_NAMES = ['Green', 'Light Blue', 'Yellow', 'Red', 'Pink', 'Cyan', 'Purple', 'Brown'] as const;
 
 const SLOT_TABLES: SlotTable[] = [
   {
@@ -232,7 +238,8 @@ const SLOT_TABLES: SlotTable[] = [
     symbol: 'DATA_yoshi_palette_ptrs',
     count: 8,
     slot: 6,
-    sublabel: 'OBJ pal 5 · CGRAM row 13'
+    sublabel: 'OBJ pal 5 · CGRAM row 13',
+    names: YOSHI_PALETTE_NAMES
   }
 ];
 
@@ -517,6 +524,13 @@ function buildAnimGroup(rom: Uint8Array, symbols: SymbolMap, baseWord: BaseWord)
 const MAP_YOSHI_PALETTE_COUNT = 10;
 /** Colors per world-map Yoshi palette (CODE_17C6EC copies 3 words → OBJ $CD–$CF / $DD–$DF). */
 const MAP_YOSHI_PALETTE_COLORS = 3;
+/** World-map Yoshi palette id → name (id = index into
+ *  `DATA_map_active_yoshi_color_ptr`; its own order, NOT the in-level Yoshi
+ *  color ids). Names describe the vanilla colors; 8 and 9 are unused magenta
+ *  placeholders. */
+const MAP_YOSHI_PALETTE_NAMES = [
+  'Light Blue', 'Lavender', 'Green', 'Brown', 'Yellow', 'Red', 'Pink', 'Dark Purple', 'Unused 8', 'Unused 9'
+] as const;
 
 /** The world-map Yoshi palettes: `DATA_map_active_yoshi_color_ptr` holds 10
  *  16-bit pointers into bank $5F (the master blob's HiROM view — the code loads
@@ -537,7 +551,8 @@ function buildMapYoshiGroup(rom: Uint8Array, symbols: SymbolMap, baseWord: BaseW
       const offset = start + c * 2;
       swatches.push({ offset, base: baseWord(offset) });
     }
-    entries.push({ label: `#${hex2(n)}`, sublabel: 'world-map Yoshi · OBJ colors $CD–$CF / $DD–$DF', cols: MAP_YOSHI_PALETTE_COLORS, swatches });
+    const name = MAP_YOSHI_PALETTE_NAMES[n]!;
+    entries.push({ label: `#${hex2(n)} · ${name}`, name, sublabel: 'world-map Yoshi · OBJ colors $CD–$CF / $DD–$DF', cols: MAP_YOSHI_PALETTE_COLORS, swatches });
   }
   return {
     id: 'map-yoshi',
@@ -705,7 +720,10 @@ function buildCatalogGroups(
     const entries: PaletteCatalogEntry[] = [];
     for (let n = 0; n < t.count; n++) {
       const pointer = u16le(rom, tablePC + n * 2);
-      entries.push(entryForPointer(`#${hex2(n)}`, t.sublabel, pointer, cellTemplate, baseWord));
+      const name = t.names?.[n];
+      const entry = entryForPointer(name ? `#${hex2(n)} · ${name}` : `#${hex2(n)}`, t.sublabel, pointer, cellTemplate, baseWord);
+      if (name) entry.name = name;
+      entries.push(entry);
     }
     groups.push({ id: t.id, label: t.label, note: t.note, entries });
   }

@@ -1,3 +1,13 @@
+# Shiny Egg Redux
+
+**There's a new version of Shiny Egg, built from the ground up with significant improvements.**
+
+https://github.com/YoriKv/shiny-egg-redux
+
+I'll still make occasional small updates to this version, but I think redux is better in almost every way.
+It's a culmination of everything I learned on the projects I've done since making Shiny Egg originally, especially
+[celPix](https://github.com/YoriKv/celpix) and [Shiny Mushroom](https://github.com/YoriKv/shiny-mushroom).
+
 # Shiny Egg
 
 A Yoshi's Island (SNES) level editor.
@@ -17,10 +27,6 @@ Features:
 - Integrated help and documentation for every panel and tool as well as
   tooltips for various pieces of game data
 - Test framework that supports arbitrary spawn position for level testing
-- Hopefully more to come...
-
-This tool is in alpha and a work in progress, but improving steadily. Check
-the changelog for the latest updates.
 
 ## Requirements
 

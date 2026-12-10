@@ -34,18 +34,6 @@ import { EnumField, LevelPicker, NumberField } from './field-widgets'
 import { bgr15ToHex } from '../lib/bgr15'
 import { hex0x } from '../lib/hex'
 
-/** Yoshi color id → friendly name (id = index; matches DATA_yoshi_level_colors's
- *  $00 green … $07 brown). Renderer-local so the panel needn't import the Node
- *  framework module. */
-const YOSHI_COLOR_NAMES = ['Green', 'Light Blue', 'Yellow', 'Red', 'Pink', 'Cyan', 'Purple', 'Brown'] as const
-
-/** World-map Yoshi palette id → name (id = index into
- *  DATA_map_active_yoshi_color_ptr; its own order, NOT the in-level ids). Names
- *  describe the vanilla colors; 8 and 9 are unused magenta placeholders. */
-const MAP_YOSHI_COLOR_NAMES = [
-  'Light Blue', 'Lavender', 'Green', 'Brown', 'Yellow', 'Red', 'Pink', 'Dark Purple', 'Unused 8', 'Unused 9'
-] as const
-
 /** Translevel slots whose Yoshi is engine-forced green rather than read from
  *  DATA_yoshi_level_colors — the two engine-booted intro scenes:
  *    0x0A — the gm38 intro cutscene (record 0x38);
@@ -456,6 +444,10 @@ export function WorldMapBody({
   )
   const yoshiRows = useMemo(() => toRows(yoshiGroup), [toRows, yoshiGroup])
   const mapYoshiRows = useMemo(() => toRows(mapYoshiGroup), [toRows, mapYoshiGroup])
+  // Names come from the catalog entries, so these dropdowns and the Palettes
+  // panel's groups always agree.
+  const yoshiNames = useMemo(() => yoshiGroup?.entries.map((e) => e.name ?? e.label) ?? [], [yoshiGroup])
+  const mapYoshiNames = useMemo(() => mapYoshiGroup?.entries.map((e) => e.name ?? e.label) ?? [], [mapYoshiGroup])
 
   // Discover the drilled level's sub-rooms for the checkpoint dropdown. Computed
   // before the guards (null-safe) so the hook order is stable.
@@ -692,7 +684,7 @@ export function WorldMapBody({
                         <YoshiColorField
                           value={yoshi.colorFor(s.translevelId) ?? 0}
                           rows={yoshiRows}
-                          names={YOSHI_COLOR_NAMES}
+                          names={yoshiNames}
                           what="Yoshi color"
                           onChange={(id) => yoshi.setColor(s.translevelId, id)}
                         />
@@ -712,7 +704,7 @@ export function WorldMapBody({
                         <YoshiColorField
                           value={yoshi.mapColorFor(s.translevelId) ?? 0}
                           rows={mapYoshiRows}
-                          names={MAP_YOSHI_COLOR_NAMES}
+                          names={mapYoshiNames}
                           what="Map Yoshi color"
                           onChange={(id) => yoshi.setMapColor(s.translevelId, id)}
                         />

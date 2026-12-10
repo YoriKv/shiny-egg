@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.7.14 - 2026-12-10
+
+- Fixed some palette names
+
 ## v0.7.13 - 2026-12-08
 
 - Merged in: https://github.com/YoriKv/shiny-egg/pull/7

@@ -1064,6 +1064,9 @@ export interface PaletteCatalogSwatch {
 export interface PaletteCatalogEntry {
   /** Primary label, e.g. `#0x05`, `World 4 map`, `Title screen`. */
   label: string;
+  /** Optional friendly name for the palette alone (e.g. `Light Blue`), for
+   *  pickers that list a group's entries by name. Already part of `label`. */
+  name?: string;
   /** Optional secondary note, e.g. `rows 4–5 · terrain` or `OBJ pal 5 · Yoshi`. */
   sublabel?: string;
   /** Swatches per display row (the grid is laid out row-major at this width). */

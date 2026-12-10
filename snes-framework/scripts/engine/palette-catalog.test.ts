@@ -98,6 +98,11 @@ verifyTable('bg2', 'bg2Palette', 30);
 verifyTable('bg3', 'bg3Palette', 15);
 verifyTable('sprite', 'spritePalette', 30);
 verifyTable('yoshi', 'yoshiColor', 15);
+{
+  const g = group('yoshi');
+  assert(!!g && g.entries.every((e) => !!e.name && e.label.endsWith(e.name)), 'yoshi: every entry carries its name');
+  assert(g?.entries[0]?.name === 'Green' && g?.entries[7]?.name === 'Brown', 'yoshi: #0 Green … #7 Brown');
+}
 
 // ── Test 3b: world-map Yoshi palettes — 10 × 3 colors, each swatch's base word
 // equals the ROM word the pointer (bank $5F) addresses, and #0 is DATA_5FDF88.
@@ -116,6 +121,8 @@ verifyTable('yoshi', 'yoshiColor', 15);
       }
     }
     assert(ok, 'map-yoshi: every entry is 3 swatches whose base matches the ROM word');
+    assert(g.entries.every((e) => !!e.name && e.label.endsWith(e.name)), 'map-yoshi: every entry carries its name');
+    assert(g.entries[2]!.name === 'Green', `map-yoshi #2 is Green (got ${g.entries[2]!.name})`);
   }
 }
 
