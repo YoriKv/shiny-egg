@@ -1,6 +1,6 @@
 # Shiny Egg Redux
 
-**There's a new version of Shiny Egg, built from the ground up with significant improvements.**
+:warning: **There's a new version of Shiny Egg, built from the ground up with significant improvements.**:warning:
 
 https://github.com/YoriKv/shiny-egg-redux
 
